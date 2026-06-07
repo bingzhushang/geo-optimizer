@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GEO Optimizer - AI 搜索引擎优化系统</title>
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    [v-cloak] { display: none; }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: #1a1a2e; }
+    ::-webkit-scrollbar-thumb { background: #4a4a6a; border-radius: 3px; }
+    .md h2 { font-size: 1.1rem; font-weight: 600; margin: 0.75rem 0 0.4rem; color: #34d399; }
+    .md h3 { font-size: 1rem; font-weight: 600; margin: 0.5rem 0 0.3rem; }
+    .md ul, .md ol { margin: 0.3rem 0; padding-left: 1.5rem; }
+    .md li { margin: 0.2rem 0; }
+    .md p { margin: 0.4rem 0; }
+    .md strong { color: #34d399; }
+    .md blockquote { border-left: 3px solid #34d399; padding-left: 1rem; color: #9ca3af; }
+    details summary { cursor: pointer; }
+    details summary::-webkit-details-marker { display: none; }
+    details summary::before { content: '▶ '; font-size: 0.7em; }
+    details[open] summary::before { content: '▼ '; }
+    .auth-card { background: linear-gradient(135deg, #111827 0%, #1a1a2e 100%); }
+  </style>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen">
+<div id="app" v-cloak>
+
+  <!-- ===== Auth Loading ===== -->
+  <div v-if="authLoading" class="flex items-center justify-center min-h-screen">
+    <div class="text-center">
+      <div class="w-12 h-12 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+      <div class="text-gray-500">加载中...</div>
+    </div>
+  </div>
+
+  <!-- ===== Auth Screen ===== -->
+  <div v-else-if="!user && authEnabled" class="flex items-center justify-center min-h-screen px-4">
+    <div class="auth-card rounded-2xl border border-gray-800 p-8 w-full max-w-md shadow-2xl">
+      <div class="text-center mb-6">
+        <div class="w-14 h-14 bg-gradient-to-br from-emerald-400 to-cyan-500 rounded-xl flex items-center justify-center font-bold text-xl mx-auto mb-3">G</div>
+        <h1 class="text-xl font-bold">GEO Optimizer</h1>
+        <p class="text-gray-500 text-sm mt-1">AI 搜索引擎优化系统</p>
+      </div>
+
+      <!-- Login/Register tabs -->
+      <div class="flex bg-gray-800 rounded-lg p-0.5 mb-5">
+        <button @click="authMode='login'" :class="['flex-1 py-2 rounded-md text-sm font-medium transition-all', authMode==='login' ? 'bg-gray-700 text-white' : 'text-gray-500']">登录</button>
+        <button @click="authMode='register'" :class="['flex-1 py-2 rounded-md text-sm font-medium transition-all', authMode==='register' ? 'bg-gray-700 text-white' : 'text-gray-500']">注册</button>
+      </div>
+
+      <div v-if="authError" class="bg-red-900/30 border border-red-800/50 rounded-lg p-3 mb-4 text-sm text-red-400">{{ authError }}</div>
+      <div v-if="authSuccess" class="bg-emerald-900/30 border border-emerald-800/50 rounded-lg p-3 mb-4 text-sm text-emerald-400">{{ authSuccess }}</div>
+
+      <!-- Email form -->
+      <div class="space-y-3">
+        <div>
+          <input v-model="authEmail" type="email" placeholder="邮箱地址"
+            class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:border-emerald-500">
+        </div>
+        <div>
+          <input v-model="authPassword" type="password" :placeholder="authMode==='register' ? '设置密码（至少6位）' : '密码'"
+            class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:border-emerald-500"
+            @keydown.enter="authSubmit">
+        </div>
+        <button @click="authSubmit" :disabled="authSubmitting"
+          class="w-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-700 py-2.5 rounded-lg text-sm font-medium transition-colors">
+          {{ authSubmitting ? '处理中...' : (authMode === 'login' ? '登录' : '注册') }}
+        </button>
+      </div>
+
+      <div class="flex items-center gap-3 my-5">
+        <div class="flex-1 h-px bg-gray-800"></div>
+        <span class="text-xs text-gray-600">或</span>
+        <div class="flex-1 h-px bg-gray-800"></div>
+      </div>
+
+      <!-- OAuth buttons -->
+      <div class="space-y-2">
+        <button @click="oauthLogin('github')" :disabled="authSubmitting"
+          class="w-full flex items-center justify-center gap-2 bg-gray-800 hover:bg-gray-700 py-2.5 rounded-lg text-sm transition-colors">
+          <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
+          GitHub 登录
+        </button>
+        <button @click="oauthLogin('google')" :disabled="authSubmitting"
+          class="w-full flex items-center justify-center gap-2 bg-gray-800 hover:bg-gray-700 py-2.5 rounded-lg text-sm transition-colors">
+          <svg class="w-4 h-4" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 01-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
+          Google 登录
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Email Verification Screen ===== -->
+  <div v-else-if="needsVerification" class="flex items-center justify-center min-h-screen px-4">
+    <div class="auth-card rounded-2xl border border-gray-800 p-8 w-full max-w-md text-center">
+      <div class="text-5xl mb-4">📧</div>
+      <h2 class="text-xl font-bold mb-2">验证你的邮箱</h2>
+      <p class="text-gray-400 text-sm mb-6">我们已向 <span class="text-emerald-400">{{ authEmail }}</span> 发送了验证邮件。请点击邮件中的链接完成验证。</p>
+      <button @click="resendVerification" :disabled="authSubmitting"
+        class="bg-gray-700 hover:bg-gray-600 px-6 py-2 rounded-lg text-sm mb-3">
+        重新发送验证邮件
+      </button>
+      <br>
+      <button @click="checkVerification" :disabled="authSubmitting"
+        class="text-emerald-500 hover:text-emerald-400 text-sm">
+        我已验证，检查状态
+      </button>
+      <div v-if="authError" class="mt-4 text-sm text-red-400">{{ authError }}</div>
+    </div>
+  </div>
+
+  <!-- ===== Main App ===== -->
+  <div v-else>
+    <nav class="bg-gray-900 border-b border-gray-800 px-4 py-3 flex items-center justify-between sticky top-0 z-50">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-8 bg-gradient-to-br from-emerald-400 to-cyan-500 rounded-lg flex items-center justify-center font-bold text-sm">G</div>
+        <span class="text-lg font-semibold hidden sm:inline">GEO Optimizer</span>
+      </div>
+      <div class="flex gap-1 flex-wrap justify-end items-center">
+        <button v-for="tab in tabs" :key="tab.key" @click="currentTab = tab.key"
+          :class="['px-3 py-1.5 rounded-lg text-sm transition-all', currentTab === tab.key ? 'bg-emerald-600 text-white' : 'text-gray-400 hover:text-white hover:bg-gray-800']">
+          {{ tab.label }}
+        </button>
+        <!-- Quota badge -->
+        <div v-if="quota" class="ml-2 flex items-center gap-1 text-xs text-gray-500 border-l border-gray-700 pl-2">
+          <span title="今日分析">{{ quota.analyses.used }}/{{ quota.analyses.limit > 0 ? quota.analyses.limit : '∞' }}</span>
+        </div>
+        <!-- User menu -->
+        <div class="ml-2 relative border-l border-gray-700 pl-2">
+          <button @click="userMenuOpen = !userMenuOpen" class="flex items-center gap-2 text-sm text-gray-400 hover:text-white">
+            <div class="w-7 h-7 bg-emerald-800 rounded-full flex items-center justify-center text-emerald-300 text-xs font-bold">
+              {{ (user?.email || '?')[0].toUpperCase() }}
+            </div>
+          </button>
+          <div v-if="userMenuOpen" class="absolute right-0 top-full mt-1 bg-gray-800 border border-gray-700 rounded-lg shadow-xl py-1 w-56 z-50">
+            <div class="px-3 py-2 text-xs text-gray-400 border-b border-gray-700 truncate">{{ user?.email }}</div>
+            <div v-if="quota" class="px-3 py-2 text-xs text-gray-500 border-b border-gray-700">
+              Free 计划 · 今日已用 {{ quota.analyses.used }} 次分析
+            </div>
+            <button @click="userMenuOpen=false;currentTab='account'" class="w-full text-left px-3 py-2 text-sm text-gray-300 hover:bg-gray-700">账户设置</button>
+            <button @click="logout" class="w-full text-left px-3 py-2 text-sm text-red-400 hover:bg-gray-700">退出登录</button>
+          </div>
+        </div>
+      </div>
+    </nav>
+
+    <main class="max-w-7xl mx-auto px-4 py-6">
+
+      <!-- Dashboard -->
+      <div v-if="currentTab === 'dashboard'">
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+          <div class="bg-gray-900 rounded-xl p-4 border border-gray-800">
+            <div class="text-gray-500 text-xs mb-1">总分析数</div>
+            <div class="text-2xl font-bold">{{ stats.totalAnalyses || 0 }}</div>
+          </div>
+          <div class="bg-gray-900 rounded-xl p-4 border border-gray-800">
+            <div class="text-gray-500 text-xs mb-1">追踪关键词</div>
+            <div class="text-2xl font-bold">{{ stats.totalKeywords || 0 }}</div>
+          </div>
+          <div class="bg-gray-900 rounded-xl p-4 border border-gray-800">
+            <div class="text-gray-500 text-xs mb-1">平均 GEO 分数</div>
+            <div class="text-2xl font-bold" :class="sc(stats.avgScore)">{{ stats.avgScore || 0 }}</div>
+          </div>
+          <div class="bg-gray-900 rounded-xl p-4 border border-gray-800">
+            <div class="text-gray-500 text-xs mb-1">今日额度</div>
+            <div class="text-2xl font-bold text-emerald-400" v-if="quota">{{ quota.analyses.used }}/{{ quota.analyses.limit > 0 ? quota.analyses.limit : '∞' }}</div>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+          <div class="bg-gray-900 rounded-xl p-4 border border-gray-800">
+            <h3 class="text-sm font-semibold mb-3 text-gray-400">维度平均分</h3>
+            <canvas id="radarChart" height="200"></canvas>
+          </div>
+          <div class="bg-gray-900 rounded-xl p-4 border border-gray-800">
+            <h3 class="text-sm font-semibold mb-3 text-gray-400">分数分布</h3>
+            <canvas id="distChart" height="200"></canvas>
+          </div>
+        </div>
+        <div class="bg-gray-900 rounded-xl border border-gray-800 p-4">
+          <h3 class="text-sm font-semibold mb-3 text-gray-400">最近分析</h3>
+          <div v-if="stats.recentAnalyses?.length" class="space-y-2">
+            <div v-for="a in stats.recentAnalyses" :key="a.id" @click="viewAnalysis(a.id)"
+              class="flex items-center justify-between p-3 bg-gray-800/50 rounded-lg cursor-pointer hover:bg-gray-800">
+              <div class="flex-1 min-w-0">
+                <div class="text-sm font-medium truncate">{{ a.title || a.url || '文本分析' }}</div>
+                <div class="text-xs text-gray-500">{{ fd(a.created_at) }}</div>
+              </div>
+              <div :class="['text-lg font-bold ml-4', sc(a.geo_score)]">{{ a.geo_score }}</div>
+            </div>
+          </div>
+          <div v-else class="text-gray-600 text-sm py-8 text-center">暂无分析记录</div>
+        </div>
+      </div>
+
+      <!-- Analyze -->
+      <div v-if="currentTab === 'analyze'">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div>
+            <div class="bg-gray-900 rounded-xl border border-gray-800 p-5 mb-4">
+              <h3 class="text-sm font-semibold mb-3">分析 URL</h3>
+              <div class="flex gap-2">
+                <input v-model="urlInput" type="url" placeholder="https://example.com/article"
+                  class="flex-1 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500"
+                  @keydown.enter="analyzeUrl">
+                <button @click="analyzeUrl" :disabled="loading" class="bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-700 px-4 py-2 rounded-lg text-sm font-medium">{{ loading ? '...' : '分析' }}</button>
+              </div>
+            </div>
+            <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+              <h3 class="text-sm font-semibold mb-3">分析文本</h3>
+              <input v-model="textTitle" placeholder="标题（可选）"
+                class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm mb-3 focus:outline-none focus:border-emerald-500">
+              <textarea v-model="textInput" placeholder="粘贴你的文章内容..."
+                class="w-full h-56 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500 resize-none"></textarea>
+              <div class="flex gap-2 mt-3">
+                <button @click="analyzeText" :disabled="loading" class="flex-1 bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-700 py-2 rounded-lg text-sm font-medium">{{ loading ? '...' : '分析文本' }}</button>
+                <button v-if="result" @click="ruleOptimize" :disabled="loading" class="flex-1 bg-cyan-600 hover:bg-cyan-700 disabled:bg-gray-700 py-2 rounded-lg text-sm font-medium">规则优化</button>
+                <button v-if="result && llmOk" @click="llmOptimize" :disabled="llmLoading" class="flex-1 bg-purple-600 hover:bg-purple-700 disabled:bg-gray-700 py-2 rounded-lg text-sm font-medium">{{ llmLoading ? '优化中...' : 'AI 优化' }}</button>
+              </div>
+            </div>
+          </div>
+          <div v-if="result">
+            <div class="bg-gray-900 rounded-xl border border-gray-800 p-5 mb-4">
+              <div class="flex items-center justify-between mb-4">
+                <div class="flex-1 min-w-0 mr-4">
+                  <h3 class="text-lg font-semibold truncate">{{ result.title || '分析结果' }}</h3>
+                  <p v-if="result.url" class="text-xs text-gray-500 truncate mt-1">{{ result.url }}</p>
+                </div>
+                <div class="text-center shrink-0">
+                  <div :class="['text-4xl font-black', sc(result.geo_score)]">{{ result.geo_score }}</div>
+                  <div class="text-xs text-gray-500">GEO</div>
+                </div>
+              </div>
+              <div class="space-y-2.5">
+                <div v-for="dim in dims" :key="dim.key">
+                  <div class="flex justify-between text-xs mb-1">
+                    <span class="text-gray-400">{{ dim.label }}</span>
+                    <span :class="sc(result[dim.key+'_score'])">{{ result[dim.key+'_score'] }}/100</span>
+                  </div>
+                  <div class="h-1.5 bg-gray-800 rounded-full overflow-hidden">
+                    <div class="h-full rounded-full transition-all duration-500" :style="{width: result[dim.key+'_score']+'%', background: sbc(result[dim.key+'_score'])}"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="flex gap-2 mt-4">
+                <button @click="exportReport(result.id)" class="flex-1 text-xs bg-gray-700 hover:bg-gray-600 py-1.5 rounded-lg">导出报告</button>
+              </div>
+            </div>
+            <div v-if="optResult" class="bg-gray-900 rounded-xl border-2 border-cyan-800/50 p-5 mb-4">
+              <div class="flex items-center justify-between mb-3">
+                <h3 class="text-sm font-semibold text-cyan-400">{{ optResult.method === 'llm' ? 'AI' : '规则' }}优化结果</h3>
+                <div class="flex items-center gap-2">
+                  <span class="text-xs text-gray-500">{{ optResult.score_before }} → {{ optResult.score_after }}</span>
+                  <span :class="['text-sm font-bold', optResult.actual_boost > 0 ? 'text-emerald-400' : 'text-red-400']">{{ optResult.actual_boost > 0 ? '+' : '' }}{{ optResult.actual_boost }}</span>
+                </div>
+              </div>
+              <div v-if="optResult.improvements?.length" class="flex flex-wrap gap-1 mb-3">
+                <span v-for="(imp, i) in optResult.improvements" :key="i" class="text-xs px-2 py-0.5 rounded bg-cyan-900/30 text-cyan-300">{{ imp.type }}: {{ imp.description }}</span>
+              </div>
+              <details open>
+                <summary class="text-xs text-gray-500 mb-2">优化后内容</summary>
+                <div class="md text-sm text-gray-300 bg-gray-800/50 rounded-lg p-3 max-h-80 overflow-y-auto" v-html="rmd(optResult.optimized_content)"></div>
+              </details>
+              <button @click="navigator.clipboard.writeText(optResult.optimized_content).then(()=>toast('已复制'))" class="mt-3 w-full bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-400 py-2 rounded-lg text-sm">复制优化内容</button>
+            </div>
+            <div v-if="result.recommendations?.length" class="space-y-3">
+              <h3 class="text-sm font-semibold text-gray-400">优化建议</h3>
+              <div v-for="(rec, i) in result.recommendations" :key="i" class="bg-gray-900 rounded-xl border border-gray-800 p-4">
+                <div class="flex items-center gap-2 mb-2">
+                  <span :class="['px-2 py-0.5 rounded text-xs font-medium', rec.priority==='high'?'bg-red-900/50 text-red-400':rec.priority==='medium'?'bg-yellow-900/50 text-yellow-400':'bg-blue-900/50 text-blue-400']">{{ rec.priority==='high'?'高':rec.priority==='medium'?'中':'低' }}</span>
+                  <span class="font-medium text-sm">{{ rec.title }}</span>
+                </div>
+                <ul class="text-xs text-gray-400 space-y-1 ml-4">
+                  <li v-for="(s,j) in rec.suggestions" :key="j" class="list-disc">{{ s }}</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+          <div v-else class="bg-gray-900 rounded-xl border border-gray-800 p-5 flex items-center justify-center text-gray-600">输入 URL 或文本开始分析</div>
+        </div>
+      </div>
+
+      <!-- Knowledge (no auth needed, public) -->
+      <div v-if="currentTab === 'knowledge'">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div>
+            <h3 class="text-sm font-semibold mb-3 text-gray-400">GEO 核心原则</h3>
+            <div class="space-y-2">
+              <button v-for="p in knowledge" :key="p.id" @click="selectedPrinciple = p"
+                :class="['w-full text-left p-3 rounded-lg transition-all', selectedPrinciple?.id===p.id ? 'bg-emerald-900/30 border border-emerald-800' : 'bg-gray-900 border border-gray-800 hover:bg-gray-800']">
+                <div class="text-sm font-medium">{{ p.title }}</div>
+                <div class="text-xs text-gray-500 mt-0.5">{{ p.description.substring(0, 40) }}...</div>
+              </button>
+            </div>
+            <h3 class="text-sm font-semibold mb-3 mt-6 text-gray-400">内容模板</h3>
+            <div class="space-y-2">
+              <button v-for="t in templates" :key="t.id" @click="selectedTemplate = t"
+                :class="['w-full text-left p-3 rounded-lg transition-all', selectedTemplate?.id===t.id ? 'bg-cyan-900/30 border border-cyan-800' : 'bg-gray-900 border border-gray-800 hover:bg-gray-800']">
+                <div class="text-sm font-medium">{{ t.title }}</div>
+                <div class="text-xs text-gray-500 mt-0.5">{{ t.description }}</div>
+              </button>
+            </div>
+            <h3 class="text-sm font-semibold mb-3 mt-6 text-gray-400">检查清单</h3>
+            <div class="space-y-2">
+              <button v-for="(cl, key) in checklists" :key="key" @click="selectedChecklist = { ...cl, key }"
+                :class="['w-full text-left p-3 rounded-lg transition-all', selectedChecklist?.key===key ? 'bg-yellow-900/30 border border-yellow-800' : 'bg-gray-900 border border-gray-800 hover:bg-gray-800']">
+                <div class="text-sm font-medium">{{ cl.title }}</div>
+              </button>
+            </div>
+          </div>
+          <div class="lg:col-span-2">
+            <div v-if="selectedPrinciple" class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+              <h2 class="text-lg font-semibold mb-2">{{ selectedPrinciple.title }}</h2>
+              <p class="text-sm text-gray-400 mb-4">{{ selectedPrinciple.description }}</p>
+              <h3 class="text-sm font-semibold text-emerald-400 mb-2">优化技巧</h3>
+              <ul class="space-y-1.5 mb-6"><li v-for="(tip, i) in selectedPrinciple.tips" :key="i" class="text-sm text-gray-300 flex gap-2"><span class="text-emerald-500 shrink-0">✓</span> {{ tip }}</li></ul>
+              <h3 class="text-sm font-semibold text-red-400 mb-2">❌ 反面示例</h3>
+              <div class="bg-red-900/10 border border-red-900/30 rounded-lg p-3 text-sm text-gray-300 mb-4">{{ selectedPrinciple.examples.bad }}</div>
+              <h3 class="text-sm font-semibold text-emerald-400 mb-2">✅ 正面示例</h3>
+              <div class="bg-emerald-900/10 border border-emerald-900/30 rounded-lg p-3 text-sm text-gray-300">{{ selectedPrinciple.examples.good }}</div>
+            </div>
+            <div v-if="selectedTemplate" class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+              <div class="flex items-center justify-between mb-4">
+                <div><h2 class="text-lg font-semibold">{{ selectedTemplate.title }}</h2><p class="text-sm text-gray-400">{{ selectedTemplate.description }}</p></div>
+                <button @click="copyTmpl" class="text-xs bg-emerald-600/20 text-emerald-400 px-3 py-1.5 rounded-lg hover:bg-emerald-600/30">复制模板</button>
+              </div>
+              <pre class="bg-gray-800 rounded-lg p-4 text-xs text-gray-300 overflow-x-auto whitespace-pre-wrap max-h-[60vh] overflow-y-auto">{{ selectedTemplate.content }}</pre>
+            </div>
+            <div v-if="selectedChecklist" class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+              <h2 class="text-lg font-semibold mb-4">{{ selectedChecklist.title }}</h2>
+              <div class="space-y-2">
+                <label v-for="(item, i) in selectedChecklist.items" :key="i" class="flex items-center gap-3 p-2 rounded-lg hover:bg-gray-800/50 cursor-pointer">
+                  <input type="checkbox" v-model="checklistState[selectedChecklist.key + '_' + i]" class="w-4 h-4 rounded accent-emerald-500">
+                  <span class="text-sm" :class="checklistState[selectedChecklist.key + '_' + i] ? 'text-gray-500 line-through' : 'text-gray-300'">{{ item.check }}</span>
+                  <span class="text-xs px-1.5 py-0.5 rounded bg-gray-700/50 text-gray-500 ml-auto">{{ item.category }}</span>
+                </label>
+              </div>
+            </div>
+            <div v-if="!selectedPrinciple && !selectedTemplate && !selectedChecklist" class="bg-gray-900 rounded-xl border border-gray-800 p-8 text-center text-gray-600">← 选择左侧内容</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- History -->
+      <div v-if="currentTab === 'history'">
+        <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+          <h3 class="text-sm font-semibold mb-4 text-gray-400">分析历史</h3>
+          <div class="space-y-2">
+            <div v-for="h in history" :key="h.id" @click="viewAnalysis(h.id)"
+              class="flex items-center justify-between p-3 bg-gray-800/50 rounded-lg cursor-pointer hover:bg-gray-800">
+              <div class="flex-1 min-w-0">
+                <div class="text-sm font-medium truncate">{{ h.title || h.url || '文本分析' }}</div>
+                <div class="text-xs text-gray-500 mt-0.5"><span v-if="h.url" class="mr-2">{{ h.url }}</span>{{ fd(h.created_at) }}</div>
+              </div>
+              <div class="flex items-center gap-3 ml-4">
+                <div :class="['text-lg font-bold', sc(h.geo_score)]">{{ h.geo_score }}</div>
+                <button @click.stop="exportReport(h.id)" class="text-xs text-gray-500 hover:text-emerald-400">📄</button>
+                <button @click.stop="deleteAnalysis(h.id)" class="text-xs text-gray-500 hover:text-red-400">✕</button>
+              </div>
+            </div>
+          </div>
+          <div v-if="!history.length" class="text-gray-600 text-sm py-8 text-center">暂无记录</div>
+        </div>
+      </div>
+
+      <!-- Keywords -->
+      <div v-if="currentTab === 'keywords'">
+        <div class="bg-gray-900 rounded-xl border border-gray-800 p-5 mb-4">
+          <h3 class="text-sm font-semibold mb-3">添加追踪关键词</h3>
+          <div class="flex gap-2">
+            <input v-model="newKeyword" placeholder="输入关键词" class="flex-1 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500" @keydown.enter="addKeyword">
+            <select v-model="newEngine" class="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm">
+              <option value="general">综合</option><option value="google">Google AI</option><option value="chatgpt">ChatGPT</option><option value="perplexity">Perplexity</option><option value="bing">Bing</option>
+            </select>
+            <button @click="addKeyword" class="bg-emerald-600 hover:bg-emerald-700 px-4 py-2 rounded-lg text-sm font-medium">添加</button>
+          </div>
+        </div>
+        <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+          <div v-if="keywords.length" class="space-y-2">
+            <div v-for="kw in keywords" :key="kw.id" class="flex items-center justify-between p-3 bg-gray-800/50 rounded-lg">
+              <div class="flex-1"><div class="text-sm font-medium">{{ kw.keyword }}</div><div class="text-xs text-gray-500 mt-0.5">{{ kw.search_engine }}<span v-if="kw.latest_score != null" :class="sc(kw.latest_score)"> · {{ kw.latest_score }}</span></div></div>
+              <div class="flex gap-2 ml-4">
+                <button @click="addSnapshot(kw.id)" class="text-xs bg-emerald-600/20 text-emerald-400 px-3 py-1 rounded hover:bg-emerald-600/30">快照</button>
+                <button @click="viewKwHistory(kw.id)" class="text-xs bg-gray-700/50 text-gray-300 px-3 py-1 rounded hover:bg-gray-700">历史</button>
+                <button @click="deleteKeyword(kw.id)" class="text-xs text-gray-600 hover:text-red-400">✕</button>
+              </div>
+            </div>
+          </div>
+          <div v-else class="text-gray-600 text-sm py-8 text-center">暂无关键词</div>
+        </div>
+        <div v-if="snapModal" class="fixed inset-0 bg-black/60 flex items-center justify-center z-50" @click.self="snapModal=null">
+          <div class="bg-gray-900 rounded-xl border border-gray-800 p-5 w-full max-w-md">
+            <h3 class="text-sm font-semibold mb-3">添加快照</h3>
+            <div class="space-y-3">
+              <div><label class="text-xs text-gray-400">可见性分数 (0-100)</label><input v-model.number="snapForm.visibility_score" type="number" min="0" max="100" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm mt-1"></div>
+              <div><label class="text-xs text-gray-400">竞品结果数</label><input v-model.number="snapForm.competing_results" type="number" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm mt-1"></div>
+              <label class="flex items-center gap-2"><input v-model="snapForm.ai_citation_found" type="checkbox" class="accent-emerald-500"><span class="text-xs text-gray-400">AI 引用了你的内容</span></label>
+            </div>
+            <div class="flex gap-2 mt-4"><button @click="submitSnap" class="flex-1 bg-emerald-600 hover:bg-emerald-700 py-2 rounded-lg text-sm font-medium">保存</button><button @click="snapModal=null" class="flex-1 bg-gray-700 hover:bg-gray-600 py-2 rounded-lg text-sm">取消</button></div>
+          </div>
+        </div>
+        <div v-if="histModal" class="fixed inset-0 bg-black/60 flex items-center justify-center z-50" @click.self="histModal=null">
+          <div class="bg-gray-900 rounded-xl border border-gray-800 p-5 w-full max-w-lg max-h-[80vh] overflow-y-auto">
+            <h3 class="text-sm font-semibold mb-3">快照历史</h3>
+            <canvas id="kwChart" height="120" class="mb-3"></canvas>
+            <div class="space-y-1.5">
+              <div v-for="s in kwHistory" :key="s.id" class="flex items-center justify-between p-2 bg-gray-800/50 rounded text-xs">
+                <span class="text-gray-500">{{ fd(s.created_at) }}</span><span :class="sc(s.visibility_score)">{{ s.visibility_score }}分</span><span>{{ s.competing_results }} 竞品</span><span :class="s.ai_citation_found?'text-emerald-400':'text-gray-600'">{{ s.ai_citation_found?'已引用':'—' }}</span>
+              </div>
+            </div>
+            <button @click="histModal=null" class="mt-3 w-full bg-gray-700 hover:bg-gray-600 py-2 rounded-lg text-sm">关闭</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Account -->
+      <div v-if="currentTab === 'account'">
+        <div class="max-w-lg mx-auto">
+          <div class="bg-gray-900 rounded-xl border border-gray-800 p-6 mb-4">
+            <h3 class="text-sm font-semibold mb-4">账户信息</h3>
+            <div class="space-y-3">
+              <div><span class="text-xs text-gray-500">邮箱</span><div class="text-sm">{{ user?.email }}</div></div>
+              <div><span class="text-xs text-gray-500">计划</span><div class="text-sm"><span class="px-2 py-0.5 rounded bg-emerald-900/30 text-emerald-400 text-xs">Free</span></div></div>
+            </div>
+          </div>
+          <div v-if="quota" class="bg-gray-900 rounded-xl border border-gray-800 p-6 mb-4">
+            <h3 class="text-sm font-semibold mb-4">今日用量</h3>
+            <div class="space-y-3">
+              <div v-for="q in [{k:'analyses',l:'内容分析'},{k:'optimizations',l:'规则优化'},{k:'ai',l:'AI 功能'}]" :key="q.k">
+                <div class="flex justify-between text-sm mb-1">
+                  <span class="text-gray-400">{{ q.l }}</span>
+                  <span :class="quota[q.k].used >= quota[q.k].limit && quota[q.k].limit > 0 ? 'text-red-400' : 'text-gray-300'">{{ quota[q.k].used }} / {{ quota[q.k].limit > 0 ? quota[q.k].limit : '∞' }}</span>
+                </div>
+                <div class="h-1.5 bg-gray-800 rounded-full overflow-hidden">
+                  <div v-if="quota[q.k].limit > 0" class="h-full rounded-full transition-all" :style="{width: Math.min(100, quota[q.k].used/quota[q.k].limit*100)+'%', background: quota[q.k].used >= quota[q.k].limit ? '#f87171' : '#34d399'}"></div>
+                </div>
+              </div>
+              <p class="text-xs text-gray-600 mt-2">每日 00:00 (UTC) 自动重置</p>
+            </div>
+          </div>
+          <button @click="logout" class="w-full bg-gray-800 hover:bg-gray-700 py-2.5 rounded-lg text-sm text-gray-400">退出登录</button>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <div v-if="toastMsg" class="fixed bottom-4 right-4 bg-gray-800 border rounded-lg px-4 py-2 text-sm shadow-lg z-50"
+    :class="toastType==='error'?'border-red-800 text-red-400':'border-emerald-800 text-emerald-400'">{{ toastMsg }}</div>
+</div>
+
+<script>
+const { createApp, ref, reactive, onMounted, watch, nextTick } = Vue;
+
+createApp({
+  setup() {
+    const tabs = [
+      { key: 'dashboard', label: '仪表盘' },
+      { key: 'analyze', label: '分析优化' },
+      { key: 'knowledge', label: '知识库' },
+      { key: 'history', label: '历史' },
+      { key: 'keywords', label: '关键词' },
+    ];
+    const currentTab = ref('dashboard');
+    const dims = [
+      { key: 'authority', label: '权威性' },
+      { key: 'structure', label: '结构化' },
+      { key: 'citation', label: '引用' },
+      { key: 'statistics', label: '数据' },
+      { key: 'readability', label: '可读性' },
+    ];
+
+    // Auth state
+    const authEnabled = ref(false);
+    const authLoading = ref(true);
+    const user = ref(null);
+    const needsVerification = ref(false);
+    const authMode = ref('login');
+    const authEmail = ref('');
+    const authPassword = ref('');
+    const authError = ref('');
+    const authSuccess = ref('');
+    const authSubmitting = ref(false);
+    const userMenuOpen = ref(false);
+    let supabase = null;
+
+    // App state
+    const loading = ref(false), llmLoading = ref(false), llmOk = ref(false);
+    const urlInput = ref(''), textInput = ref(''), textTitle = ref('');
+    const result = ref(null), optResult = ref(null);
+    const history = ref([]), keywords = ref([]), stats = ref({});
+    const quota = ref(null);
+    const toastMsg = ref(''), toastType = ref('success');
+
+    // Knowledge
+    const knowledge = ref([]), selectedPrinciple = ref(null);
+    const templates = ref([]), selectedTemplate = ref(null);
+    const checklists = ref({}), selectedChecklist = ref(null);
+    const checklistState = reactive({});
+
+    // Keywords
+    const newKeyword = ref(''), newEngine = ref('general');
+    const snapModal = ref(null), snapForm = reactive({ visibility_score: 0, competing_results: 0, ai_citation_found: false });
+    const histModal = ref(null), kwHistory = ref([]);
+
+    let radarChart = null, distChart = null, kwChart = null;
+
+    // === Helpers ===
+    function toast(msg, type='success') { toastMsg.value = msg; toastType.value = type; setTimeout(() => toastMsg.value = '', 3000); }
+    function sc(s) { return s>=80?'text-emerald-400':s>=60?'text-green-400':s>=40?'text-yellow-400':s>=20?'text-orange-400':'text-red-400'; }
+    function sbc(s) { return s>=80?'#34d399':s>=60?'#4ade80':s>=40?'#facc15':s>=20?'#fb923c':'#f87171'; }
+    function fd(d) { return d ? new Date(d).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}) : ''; }
+    function rmd(text) {
+      if (!text) return '';
+      return text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+        .replace(/^### (.+)$/gm,'<h3>$1</h3>').replace(/^## (.+)$/gm,'<h2>$1</h2>').replace(/^# (.+)$/gm,'<h1>$1</h1>')
+        .replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/\*(.+?)\*/g,'<em>$1</em>')
+        .replace(/^- (.+)$/gm,'<li>$1</li>').replace(/^(\d+)\. (.+)$/gm,'<li>$2</li>')
+        .replace(/^> (.+)$/gm,'<blockquote>$1</blockquote>').replace(/^---$/gm,'<hr>')
+        .replace(/`([^`]+)`/g,'<code>$1</code>')
+        .replace(/\n{2,}/g,'</p><p>').replace(/\n/g,'<br>').replace(/^/,'<p>').replace(/$/,'</p>');
+    }
+
+    // === API with auth ===
+    function getToken() {
+      if (!supabase) return Promise.resolve('');
+      return supabase.auth.getSession().then(({ data }) => data.session?.access_token || '');
+    }
+
+    async function api(path, opts = {}) {
+      const token = await getToken();
+      const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+      if (token) headers['Authorization'] = 'Bearer ' + token;
+      const res = await fetch('/api' + path, { ...opts, headers, body: opts.body ? JSON.stringify(opts.body) : undefined });
+      if (res.status === 401) { authError.value = '登录已过期'; return null; }
+      if (res.status === 429) { const d = await res.json(); toast(d.error, 'error'); return null; }
+      if (!res.ok) { const e = await res.json().catch(()=>({error:'Failed'})); throw new Error(e.error); }
+      return res.json();
+    }
+
+    // === Auth methods ===
+    async function authSubmit() {
+      authError.value = ''; authSuccess.value = ''; authSubmitting.value = true;
+      try {
+        if (authMode.value === 'register') {
+          const { data, error } = await supabase.auth.signUp({ email: authEmail.value, password: authPassword.value });
+          if (error) throw error;
+          if (data.user && !data.session) {
+            needsVerification.value = true;
+            authSuccess.value = '注册成功！请检查邮箱完成验证。';
+          } else {
+            user.value = data.user;
+          }
+        } else {
+          const { data, error } = await supabase.auth.signInWithPassword({ email: authEmail.value, password: authPassword.value });
+          if (error) throw error;
+          user.value = data.user;
+        }
+      } catch (e) { authError.value = e.message; }
+      authSubmitting.value = false;
+    }
+
+    async function oauthLogin(provider) {
+      authError.value = ''; authSubmitting.value = true;
+      try {
+        const { error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: window.location.origin } });
+        if (error) throw error;
+      } catch (e) { authError.value = e.message; authSubmitting.value = false; }
+    }
+
+    async function resendVerification() {
+      authSubmitting.value = true; authError.value = '';
+      try {
+        const { error } = await supabase.auth.resend({ type: 'signup', email: authEmail.value });
+        if (error) throw error;
+        toast('验证邮件已重新发送');
+      } catch (e) { authError.value = e.message; }
+      authSubmitting.value = false;
+    }
+
+    async function checkVerification() {
+      authSubmitting.value = true;
+      try {
+        const { data } = await supabase.auth.signInWithPassword({ email: authEmail.value, password: authPassword.value });
+        if (data.user?.email_confirmed_at) {
+          user.value = data.user;
+          needsVerification.value = false;
+        } else {
+          authError.value = '邮箱尚未验证，请先点击邮件中的链接';
+        }
+      } catch (e) { authError.value = e.message || '验证检查失败'; }
+      authSubmitting.value = false;
+    }
+
+    async function logout() {
+      if (supabase) await supabase.auth.signOut();
+      user.value = null; quota.value = null; userMenuOpen.value = false;
+    }
+
+    // === Quota ===
+    async function loadQuota() {
+      try {
+        const data = await api('/auth/quota');
+        if (data) quota.value = data.quota;
+      } catch (e) {}
+    }
+
+    // === Data methods ===
+    async function analyzeUrl() {
+      if (!urlInput.value) return;
+      loading.value = true; optResult.value = null;
+      try { result.value = await api('/analysis/url', { method:'POST', body:{url:urlInput.value} }); if(result.value) toast('分析完成'); }
+      catch(e) { toast(e.message,'error'); }
+      loadQuota(); loading.value = false;
+    }
+
+    async function analyzeText() {
+      if (!textInput.value) return;
+      loading.value = true; optResult.value = null;
+      try { result.value = await api('/analysis/text', { method:'POST', body:{text:textInput.value,title:textTitle.value} }); if(result.value) toast('分析完成'); }
+      catch(e) { toast(e.message,'error'); }
+      loadQuota(); loading.value = false;
+    }
+
+    async function ruleOptimize() {
+      if (!result.value) return;
+      loading.value = true;
+      try {
+        optResult.value = await api('/optimization/rule-optimize', { method:'POST', body:{content:textInput.value||result.value.content,title:result.value.title} });
+        if(optResult.value) toast('规则优化完成');
+      } catch(e) { toast(e.message,'error'); }
+      loadQuota(); loading.value = false;
+    }
+
+    async function llmOptimize() {
+      if (!result.value) return;
+      llmLoading.value = true;
+      try {
+        optResult.value = await api('/optimization/optimize', { method:'POST', body:{content:textInput.value||result.value.content,title:result.value.title,analysis_id:result.value.id} });
+        if(optResult.value) toast('AI 优化完成');
+      } catch(e) { toast(e.message,'error'); }
+      loadQuota(); llmLoading.value = false;
+    }
+
+    function exportReport(id) { window.open('/api/optimization/report/' + id, '_blank'); }
+    function copyTmpl() { if (selectedTemplate.value) navigator.clipboard.writeText(selectedTemplate.value.content).then(()=>toast('模板已复制')); }
+
+    async function viewAnalysis(id) {
+      try { result.value = await api('/analysis/'+id); optResult.value = null; currentTab.value = 'analyze'; }
+      catch(e) { toast(e.message,'error'); }
+    }
+
+    async function deleteAnalysis(id) {
+      if (!confirm('确定删除？')) return;
+      try { await api('/analysis/'+id,{method:'DELETE'}); loadHistory(); toast('已删除'); } catch(e) { toast(e.message,'error'); }
+    }
+
+    async function loadHistory() { try { const d = await api('/analysis/history'); if(d) history.value = d.results; } catch(e){} }
+    async function loadStats() {
+      try { const d = await api('/dashboard/stats'); if(d) { stats.value = d; await nextTick(); renderCharts(); } } catch(e){}
+    }
+    async function loadKeywords() { try { const d = await api('/keywords'); if(d) keywords.value = d; } catch(e){} }
+
+    async function loadKnowledge() {
+      try {
+        const d = await fetch('/api/knowledge/principles').then(r=>r.json()); knowledge.value = d;
+        const t = await fetch('/api/knowledge/templates').then(r=>r.json()); templates.value = t;
+        const c = await fetch('/api/knowledge/checklists').then(r=>r.json()); checklists.value = c;
+      } catch(e) {}
+    }
+
+    async function addKeyword() {
+      if (!newKeyword.value) return;
+      try { await api('/keywords',{method:'POST',body:{keyword:newKeyword.value,search_engine:newEngine.value}}); newKeyword.value=''; loadKeywords(); toast('已添加'); }
+      catch(e) { toast(e.message,'error'); }
+    }
+
+    async function deleteKeyword(id) {
+      try { await api('/keywords/'+id,{method:'DELETE'}); loadKeywords(); toast('已删除'); } catch(e) { toast(e.message,'error'); }
+    }
+
+    function addSnapshot(kwId) { snapForm.visibility_score=0; snapForm.competing_results=0; snapForm.ai_citation_found=false; snapModal.value=kwId; }
+    async function submitSnap() {
+      try { await api('/keywords/'+snapModal.value+'/snapshot',{method:'POST',body:snapForm}); snapModal.value=null; loadKeywords(); toast('已保存'); }
+      catch(e) { toast(e.message,'error'); }
+    }
+
+    async function viewKwHistory(kwId) {
+      try { const d = await api('/keywords/'+kwId+'/snapshots'); if(d) { kwHistory.value = d; histModal.value=kwId; await nextTick(); renderKwChart(); } }
+      catch(e) { toast(e.message,'error'); }
+    }
+
+    function renderCharts() {
+      const d = stats.value.avgDimensions;
+      if (!d) return;
+      const ctx1 = document.getElementById('radarChart');
+      if (ctx1 && d) {
+        if (radarChart) radarChart.destroy();
+        radarChart = new Chart(ctx1, {
+          type:'radar', data:{ labels:['权威性','结构化','引用','数据','可读性'],
+            datasets:[{data:[d.authority,d.structure,d.citation,d.statistics,d.readability].map(v=>v||0), backgroundColor:'rgba(52,211,153,0.15)',borderColor:'#34d399',pointBackgroundColor:'#34d399'}]},
+          options:{scales:{r:{beginAtZero:true,max:100,grid:{color:'#333'},pointLabels:{color:'#999'},ticks:{display:false}}},plugins:{legend:{display:false}}}
+        });
+      }
+      const ctx2 = document.getElementById('distChart');
+      if (ctx2) {
+        if (distChart) distChart.destroy();
+        const dist = stats.value.scoreDistribution || [];
+        const labels = ['excellent','good','average','poor','critical'];
+        const lm = {excellent:'优秀',good:'良好',average:'中等',poor:'较差',critical:'危险'};
+        const cm = {excellent:'#34d399',good:'#4ade80',average:'#facc15',poor:'#fb923c',critical:'#f87171'};
+        distChart = new Chart(ctx2, {
+          type:'doughnut', data:{ labels:labels.map(l=>lm[l]), datasets:[{data:labels.map(l=>(dist.find(d=>d.category===l)||{}).count||0),backgroundColor:labels.map(l=>cm[l]),borderWidth:0}]},
+          options:{plugins:{legend:{labels:{color:'#999',font:{size:11}}}}}
+        });
+      }
+    }
+
+    function renderKwChart() {
+      const ctx = document.getElementById('kwChart');
+      if (!ctx) return;
+      if (kwChart) kwChart.destroy();
+      const data = [...kwHistory.value].reverse();
+      kwChart = new Chart(ctx, {
+        type:'line', data:{ labels:data.map(s=>fd(s.created_at)), datasets:[{label:'可见性',data:data.map(s=>s.visibility_score),borderColor:'#34d399',backgroundColor:'rgba(52,211,153,0.1)',fill:true,tension:0.3}]},
+        options:{scales:{y:{beginAtZero:true,max:100,grid:{color:'#333'},ticks:{color:'#999'}},x:{display:false}},plugins:{legend:{display:false}}}
+      });
+    }
+
+    // Close user menu on outside click
+    if (typeof window !== 'undefined') {
+      document.addEventListener('click', (e) => {
+        if (userMenuOpen.value && !e.target.closest('.relative')) userMenuOpen.value = false;
+      });
+    }
+
+    watch(currentTab, (t) => {
+      if (t==='dashboard') { loadStats(); loadQuota(); }
+      if (t==='history') loadHistory();
+      if (t==='keywords') loadKeywords();
+      if (t==='knowledge') loadKnowledge();
+      if (t==='analyze') fetch('/api/optimization/status').then(r=>r.json()).then(d=>llmOk.value=d.configured).catch(()=>{});
+    });
+
+    onMounted(async () => {
+      // Init Supabase
+      try {
+        const config = await fetch('/api/auth/config').then(r => r.json());
+        if (config.auth_enabled) {
+          authEnabled.value = true;
+          supabase = window.supabase.createClient(config.supabase_url, config.supabase_anon_key);
+
+          // Check existing session
+          const { data: { session } } = await supabase.auth.getSession();
+          if (session?.user) {
+            user.value = session.user;
+          }
+
+          // Listen for auth changes (OAuth redirect)
+          supabase.auth.onAuthStateChange((event, session) => {
+            if (session?.user) {
+              user.value = session.user;
+              needsVerification.value = false;
+            }
+          });
+        }
+      } catch (e) {}
+
+      authLoading.value = false;
+
+      if (user.value) {
+        loadStats(); loadHistory(); loadKeywords(); loadKnowledge(); loadQuota();
+        fetch('/api/optimization/status').then(r=>r.json()).then(d=>llmOk.value=d.configured).catch(()=>{});
+      } else if (!authEnabled.value) {
+        // No auth mode - load public data
+        loadKnowledge();
+      }
+    });
+
+    return {
+      tabs, currentTab, dims,
+      authEnabled, authLoading, user, needsVerification,
+      authMode, authEmail, authPassword, authError, authSuccess, authSubmitting, userMenuOpen,
+      authSubmit, oauthLogin, resendVerification, checkVerification, logout,
+      loading, llmLoading, llmOk, quota,
+      urlInput, textInput, textTitle, result, optResult,
+      history, keywords, stats,
+      knowledge, selectedPrinciple, templates, selectedTemplate,
+      checklists, selectedChecklist, checklistState,
+      newKeyword, newEngine, snapModal, snapForm, histModal, kwHistory,
+      toastMsg, toastType,
+      sc, sbc, fd, rmd, toast,
+      analyzeUrl, analyzeText, ruleOptimize, llmOptimize,
+      exportReport, copyTmpl,
+      viewAnalysis, deleteAnalysis,
+      addKeyword, deleteKeyword, addSnapshot, submitSnap, viewKwHistory
+    };
+  }
+}).mount('#app');
+</script>
+</body>
+</html>
